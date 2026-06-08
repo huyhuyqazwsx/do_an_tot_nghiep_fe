@@ -1,0 +1,67 @@
+import http from "./http";
+
+export type DashboardOverview = {
+  semester: string;
+  windows?: {
+    metricsSeconds: number;
+    failureSeconds: number;
+  };
+
+  overview: {
+    totalStudents: number;
+    totalCourses: number;
+    totalClassSections: number;
+    totalSlots: number;
+    batchSuccessRate: number | null;
+    totalFailedItems1m?: number;
+    totalFailedItems1h?: number;
+    totalFailedItems24h?: number;
+    avgProcessingDurationMs: number | null;
+    avgQueueWaitMs: number | null;
+    itemsPerSecond: number | null;
+    requestsPerSecond: number | null;
+    requestsLast5Min: number | null;
+  };
+
+  registrationFlow: {
+    totalBatches: number;
+    pendingBatches: number;
+    successItems: number;
+    failedItems: number;
+  };
+
+  hotSections: Array<{
+    sectionCode: string;
+    courseName: string;
+    used: number;
+    max: number;
+  }>;
+
+  registrationSession: {
+    openAt: string;
+    closeAt: string;
+  } | null;
+
+  warnings: Array<{
+    type: string;
+    title: string;
+    description: string;
+    tone: "danger" | "warn";
+  }>;
+
+  cache?: {
+    redis: {
+      status: "ready" | "connecting" | "down";
+      pingMs: number | null;
+    };
+  };
+};
+
+export const dashboardApi = {
+  getOverview: (semester: string) =>
+    http.get<DashboardOverview>("/api/admin/dashboard/overview", {
+      params: { semester },
+    }),
+  resetTestData: () =>
+    http.post<{ message: string; redisKeysDeleted: number }>("/api/admin/dashboard/reset"),
+};
