@@ -51,8 +51,10 @@ function calcCPA(grades: Grade[]) {
   let totalPoints = 0;
   for (const g of grades) {
     if (g.gradePoint != null) {
-      totalCredits += g.course.credits;
-      totalPoints += g.gradePoint * g.course.credits;
+      const credits = Number(g.course.credits);
+      const point = Number(g.gradePoint);
+      totalCredits += credits;
+      totalPoints += point * credits;
     }
   }
   if (totalCredits === 0) return null;
@@ -179,7 +181,7 @@ export function GradesPage() {
                       <TableCell>{g.course.name}</TableCell>
                       <TableCell className="text-center">{g.course.credits}</TableCell>
                       <TableCell className="text-center">
-                        {g.gradeNumber != null ? g.gradeNumber.toFixed(1) : "—"}
+                        {g.gradeNumber != null ? Number(g.gradeNumber).toFixed(1) : "—"}
                       </TableCell>
                       <TableCell className="text-center">
                         {g.gradeLetter ? (
@@ -192,7 +194,7 @@ export function GradesPage() {
                         ) : "—"}
                       </TableCell>
                       <TableCell className="text-center">
-                        {g.gradePoint != null ? g.gradePoint.toFixed(1) : "—"}
+                        {g.gradePoint != null ? Number(g.gradePoint).toFixed(1) : "—"}
                       </TableCell>
                     </TableRow>
                   ))}
