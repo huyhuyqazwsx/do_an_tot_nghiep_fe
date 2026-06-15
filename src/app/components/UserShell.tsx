@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router";
-import { LayoutDashboard, FilePlus, CalendarDays, Search, BookOpen, LogOut, GraduationCap } from "lucide-react";
+import { LayoutDashboard, FilePlus, CalendarDays, Search, BookOpen, LogOut, GraduationCap, ClipboardList } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import { Button } from "./ui/button";
@@ -10,6 +10,7 @@ const navItems = [
   { to: "/dashboard", label: "Tổng quan", icon: LayoutDashboard },
   { to: "/register", label: "Đăng ký tín chỉ", icon: FilePlus },
   { to: "/schedule", label: "Lịch học của tôi", icon: CalendarDays },
+  { to: "/grades", label: "Bảng điểm", icon: ClipboardList },
   { to: "/search/class", label: "Tra cứu mã lớp", icon: Search },
   { to: "/search/course", label: "Tra cứu môn học", icon: BookOpen },
 ];
@@ -48,21 +49,27 @@ export function UserShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <Separator />
-        <div className="p-3 flex items-center gap-3">
+        <div
+          className="p-3 flex items-center gap-3 rounded-md cursor-pointer hover:bg-muted transition-colors mx-1 mb-1"
+          onClick={() => navigate("/profile")}
+          title="Xem hồ sơ cá nhân"
+        >
           <Avatar>
             <AvatarFallback>{user?.name.split(" ").slice(-1)[0]?.[0] ?? "U"}</AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <div className="truncate">{user?.name}</div>
+            <div className="truncate text-sm font-medium">{user?.name}</div>
             <div className="text-xs text-muted-foreground truncate">{user?.studentCode}</div>
           </div>
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               logout();
               navigate("/login");
             }}
+            title="Đăng xuất"
           >
             <LogOut className="size-4" />
           </Button>

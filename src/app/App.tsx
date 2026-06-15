@@ -20,6 +20,8 @@ import { AdminStudentsPage } from "./pages/admin/AdminStudents";
 import { AdminGradesPage } from "./pages/admin/AdminGrades";
 import { AdminSettingsPage } from "./pages/admin/AdminSettings";
 import { AdminRegistrationSlotsPage } from "./pages/admin/AdminRegistrationSlots";
+import { ProfilePage } from "./pages/Profile";
+import { GradesPage } from "./pages/Grades";
 
 function StudentRoute({ children }: { children: React.ReactNode }) {
   const { role } = useAuth();
@@ -71,6 +73,8 @@ export default function App() {
               <Route path="/schedule" element={<StudentRoute><MySchedulePage /></StudentRoute>} />
               <Route path="/search/class" element={<StudentRoute><SearchClassPage /></StudentRoute>} />
               <Route path="/search/course" element={<StudentRoute><SearchCoursePage /></StudentRoute>} />
+              <Route path="/profile" element={<StudentRoute><ProfilePage /></StudentRoute>} />
+              <Route path="/grades" element={<StudentRoute><GradesPage /></StudentRoute>} />
 
               <Route path="/admin/login" element={<AdminLoginGuard><AdminLoginPage /></AdminLoginGuard>} />
               <Route path="/admin" element={<AdminRoute><AdminDashboardPage /></AdminRoute>} />
