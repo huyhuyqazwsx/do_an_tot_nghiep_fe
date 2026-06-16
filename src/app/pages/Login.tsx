@@ -103,7 +103,7 @@ export function LoginPage() {
     setForgotLoading(true);
     try {
       const res = await authApi.verifyOtp(forgotEmail, forgotOtp);
-      setForgotResetToken(res.resetToken);
+      setForgotResetToken(res.data.resetToken);
       toast.success("Xác thực OTP thành công!");
       setView("forgot-reset");
     } catch (err: unknown) {
