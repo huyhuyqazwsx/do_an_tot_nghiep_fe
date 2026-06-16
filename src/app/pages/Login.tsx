@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router";
-import { GraduationCap, ShieldCheck, Mail, ArrowLeft } from "lucide-react";
+import { GraduationCap, ShieldCheck, Mail, ArrowLeft, KeyRound, Lock } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { authApi } from "../api/authApi";
 import { Button } from "../components/ui/button";
@@ -27,7 +27,7 @@ function getRememberedLogin() {
   }
 }
 
-type View = "login" | "forgot";
+type View = "login" | "forgot-email" | "forgot-otp" | "forgot-reset";
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -44,8 +44,12 @@ export function LoginPage() {
 
   // Forgot password state
   const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotOtp, setForgotOtp] = useState("");
+  const [forgotResetToken, setForgotResetToken] = useState("");
+  const [forgotNewPassword, setForgotNewPassword] = useState("");
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState("");
   const [forgotLoading, setForgotLoading] = useState(false);
-  const [forgotSent, setForgotSent] = useState(false);
+  const [resendCountdown, setResendCountdown] = useState(0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,14 +74,61 @@ export function LoginPage() {
     setLoading(false);
   };
 
-  const handleForgotPassword = async (e: React.FormEvent) => {
+  // Bước 1: Gửi OTP
+  const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setForgotLoading(true);
     try {
-      await authApi.forgotPassword(forgotEmail);
-      setForgotSent(true);
-    } catch {
-      toast.error("Có lỗi xảy ra. Vui lòng thử lại.");
+      await authApi.sendOtp(forgotEmail);
+      toast.success("Mã OTP đã được gửi về email của bạn!");
+      setView("forgot-otp");
+      setResendCountdown(60);
+      const interval = setInterval(() => {
+        setResendCountdown((c) => {
+          if (c <= 1) { clearInterval(interval); return 0; }
+          return c - 1;
+        });
+      }, 1000);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg ?? "Có lỗi xảy ra. Vui lòng thử lại.");
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  // Bước 2: Verify OTP
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotLoading(true);
+    try {
+      const res = await authApi.verifyOtp(forgotEmail, forgotOtp);
+      setForgotResetToken(res.resetToken);
+      toast.success("Xác thực OTP thành công!");
+      setView("forgot-reset");
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg ?? "OTP không hợp lệ hoặc đã hết hạn.");
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  // Bước 3: Đặt lại mật khẩu
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      toast.error("Mật khẩu xác nhận không khớp.");
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      await authApi.resetPassword(forgotResetToken, forgotNewPassword);
+      toast.success("Đặt lại mật khẩu thành công! Vui lòng đăng nhập lại.");
+      handleBackToLogin();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg ?? "Có lỗi xảy ra. Vui lòng thử lại từ đầu.");
     } finally {
       setForgotLoading(false);
     }
@@ -86,24 +137,29 @@ export function LoginPage() {
   const handleBackToLogin = () => {
     setView("login");
     setForgotEmail("");
-    setForgotSent(false);
+    setForgotOtp("");
+    setForgotResetToken("");
+    setForgotNewPassword("");
+    setForgotConfirmPassword("");
   };
+
+  const viewMeta = {
+    "login":        { icon: <GraduationCap className="size-7" />, title: "Hệ thống đăng ký tín chỉ HUST", desc: "Đăng nhập bằng tài khoản sinh viên của bạn" },
+    "forgot-email": { icon: <Mail className="size-7" />,          title: "Quên mật khẩu",                  desc: "Nhập email để nhận mã OTP xác thực" },
+    "forgot-otp":   { icon: <KeyRound className="size-7" />,      title: "Nhập mã OTP",                    desc: `Mã OTP đã được gửi về ${forgotEmail}` },
+    "forgot-reset": { icon: <Lock className="size-7" />,          title: "Đặt mật khẩu mới",               desc: "Nhập mật khẩu mới cho tài khoản của bạn" },
+  };
+  const meta = viewMeta[view];
 
   return (
     <div className="min-h-full h-full w-full flex items-center justify-center bg-gradient-to-br from-primary/10 via-background to-primary/5 p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center space-y-3">
           <div className="mx-auto size-14 rounded-xl bg-primary text-primary-foreground flex items-center justify-center">
-            {view === "forgot" ? <Mail className="size-7" /> : <GraduationCap className="size-7" />}
+            {meta.icon}
           </div>
-          <CardTitle>
-            {view === "forgot" ? "Quên mật khẩu" : "Hệ thống đăng ký tín chỉ HUST"}
-          </CardTitle>
-          <CardDescription>
-            {view === "forgot"
-              ? "Nhập email của bạn để nhận mật khẩu mới"
-              : "Đăng nhập bằng tài khoản sinh viên của bạn"}
-          </CardDescription>
+          <CardTitle>{meta.title}</CardTitle>
+          <CardDescription>{meta.desc}</CardDescription>
         </CardHeader>
 
         <CardContent>
@@ -143,7 +199,7 @@ export function LoginPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setView("forgot")}
+                  onClick={() => setView("forgot-email")}
                   className="text-xs text-primary hover:underline"
                 >
                   Quên mật khẩu?
@@ -161,9 +217,9 @@ export function LoginPage() {
             </form>
           )}
 
-          {/* ── FORGOT PASSWORD FORM ── */}
-          {view === "forgot" && !forgotSent && (
-            <form onSubmit={handleForgotPassword} className="space-y-4">
+          {/* ── BƯỚC 1: Nhập email ── */}
+          {view === "forgot-email" && (
+            <form onSubmit={handleSendOtp} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="forgotEmail">Email của bạn</Label>
                 <Input
@@ -176,33 +232,80 @@ export function LoginPage() {
                 />
               </div>
               <Button type="submit" className="w-full" disabled={forgotLoading}>
-                {forgotLoading ? "Đang gửi..." : "Gửi mật khẩu mới"}
+                {forgotLoading ? "Đang gửi..." : "Gửi mã OTP"}
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full"
-                onClick={handleBackToLogin}
-              >
+              <Button type="button" variant="ghost" className="w-full" onClick={handleBackToLogin}>
                 <ArrowLeft className="size-4 mr-1" /> Quay lại đăng nhập
               </Button>
             </form>
           )}
 
-          {/* ── SUCCESS STATE ── */}
-          {view === "forgot" && forgotSent && (
-            <div className="space-y-4 text-center">
-              <div className="mx-auto size-12 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-                <Mail className="size-6 text-green-600 dark:text-green-400" />
+          {/* ── BƯỚC 2: Nhập OTP ── */}
+          {view === "forgot-otp" && (
+            <form onSubmit={handleVerifyOtp} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="forgotOtp">Mã OTP (6 chữ số)</Label>
+                <Input
+                  id="forgotOtp"
+                  placeholder="123456"
+                  maxLength={6}
+                  value={forgotOtp}
+                  onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, ""))}
+                  className="text-center text-2xl tracking-widest font-mono"
+                  required
+                />
+                <p className="text-xs text-muted-foreground text-center">OTP có hiệu lực trong 5 phút.</p>
               </div>
-              <p className="text-sm text-muted-foreground">
-                Nếu email <strong>{forgotEmail}</strong> tồn tại trong hệ thống,
-                mật khẩu mới đã được gửi đến hộp thư của bạn.
-              </p>
-              <Button className="w-full" onClick={handleBackToLogin}>
+              <Button type="submit" className="w-full" disabled={forgotLoading || forgotOtp.length < 6}>
+                {forgotLoading ? "Đang xác thực..." : "Xác nhận OTP"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={resendCountdown > 0 || forgotLoading}
+                onClick={() => setView("forgot-email")}
+              >
+                {resendCountdown > 0 ? `Gửi lại sau ${resendCountdown}s` : "Gửi lại mã OTP"}
+              </Button>
+              <Button type="button" variant="ghost" className="w-full" onClick={handleBackToLogin}>
                 <ArrowLeft className="size-4 mr-1" /> Quay lại đăng nhập
               </Button>
-            </div>
+            </form>
+          )}
+
+          {/* ── BƯỚC 3: Đặt mật khẩu mới ── */}
+          {view === "forgot-reset" && (
+            <form onSubmit={handleResetPassword} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="forgotNewPassword">Mật khẩu mới</Label>
+                <Input
+                  id="forgotNewPassword"
+                  type="password"
+                  placeholder="Nhập mật khẩu mới"
+                  value={forgotNewPassword}
+                  onChange={(e) => setForgotNewPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="forgotConfirmPassword">Xác nhận mật khẩu</Label>
+                <Input
+                  id="forgotConfirmPassword"
+                  type="password"
+                  placeholder="Nhập lại mật khẩu mới"
+                  value={forgotConfirmPassword}
+                  onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={forgotLoading}>
+                {forgotLoading ? "Đang đặt lại..." : "Đặt lại mật khẩu"}
+              </Button>
+              <Button type="button" variant="ghost" className="w-full" onClick={handleBackToLogin}>
+                <ArrowLeft className="size-4 mr-1" /> Quay lại đăng nhập
+              </Button>
+            </form>
           )}
         </CardContent>
       </Card>

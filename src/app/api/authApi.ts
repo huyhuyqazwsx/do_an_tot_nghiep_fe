@@ -23,8 +23,14 @@ export const authApi = {
 
   logout: () => http.post("/api/auth/logout"),
 
-  forgotPassword: (email: string) =>
-    http.post<{ message: string }>("/api/auth/forgot-password", { email }),
+  sendOtp: (email: string) =>
+    http.post<{ message: string }>("/api/auth/forgot-password/send-otp", { email }),
+
+  verifyOtp: (email: string, otp: string) =>
+    http.post<{ resetToken: string; message: string }>("/api/auth/forgot-password/verify-otp", { email, otp }),
+
+  resetPassword: (resetToken: string, newPassword: string) =>
+    http.post<{ message: string }>("/api/auth/forgot-password/reset", { resetToken, newPassword }),
 
   changePassword: (currentPassword: string, newPassword: string) =>
     http.patch<{ message: string }>("/api/auth/change-password", { currentPassword, newPassword }),
