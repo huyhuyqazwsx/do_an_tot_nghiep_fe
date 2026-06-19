@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, useCallback, type ComponentType } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Badge } from "../../components/ui/badge";
 import { Progress } from "../../components/ui/progress";
@@ -16,6 +16,7 @@ import {
 import {
   Activity,
   AlertTriangle,
+  BarChart3,
   BookOpen,
   CheckCircle2,
   Clock3,
@@ -35,6 +36,30 @@ import {
 } from "lucide-react";
 import { dashboardApi, type DashboardOverview } from "../../api/dashboardApi";
 import { settingsApi } from "../../api/settingsApi";
+import {
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+  ResponsiveContainer,
+} from "recharts";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type TimeSeriesPoint = {
+  time: string;
+  timestamp: number;
+  avgProcessing: number | null;
+  avgQueue: number | null;
+  avgTotal: number | null;
+  maxProcessing: number | null;
+  maxQueue: number | null;
+  maxTotal: number | null;
+  minProcessing: number | null;
+  minQueue: number | null;
+  minTotal: number | null;
+  batchCount: number;
+  itemsPerSecond: number | null;
+};
+
+const MAX_CHART_POINTS = 40; // ~2 phút ở 3s interval
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -100,6 +125,34 @@ export function AdminDashboardPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [resetToast, setResetToast] = useState<{ text: string; success: boolean } | null>(null);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [chartData, setChartData] = useState<TimeSeriesPoint[]>([]);
+  const [chartTab, setChartTab] = useState<"processing" | "queue" | "total" | "throughput">("total");
+
+  const appendChartPoint = useCallback((d: DashboardOverview) => {
+    const rt = d.realtimeStats;
+    if (!rt) return; // Không có data hỗ trợ realtime
+    
+    const now = new Date();
+    const point: TimeSeriesPoint = {
+      time: now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      timestamp: now.getTime(),
+      avgProcessing: rt.processingDuration.avg,
+      avgQueue: rt.queueWait.avg,
+      avgTotal: rt.totalResponseTime.avg,
+      maxProcessing: rt.processingDuration.max,
+      maxQueue: rt.queueWait.max,
+      maxTotal: rt.totalResponseTime.max,
+      minProcessing: rt.processingDuration.min,
+      minQueue: rt.queueWait.min,
+      minTotal: rt.totalResponseTime.min,
+      batchCount: rt.batchCount,
+      itemsPerSecond: d.overview.itemsPerSecond ?? 0,
+    };
+    setChartData((prev) => {
+      const next = [...prev, point];
+      return next.length > MAX_CHART_POINTS ? next.slice(-MAX_CHART_POINTS) : next;
+    });
+  }, []);
 
   const showToast = (text: string, success: boolean) => {
     if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
@@ -128,6 +181,7 @@ export function AdminDashboardPage() {
       dashboardApi.getOverview(semester)
         .then((res) => {
           setData(res.data);
+          appendChartPoint(res.data);
           setError(null);
         })
         .catch((err) => {
@@ -147,7 +201,10 @@ export function AdminDashboardPage() {
     setConfirmOpen(false);
     setResetting(true);
     dashboardApi.resetTestData()
-      .then((res) => showToast(`${res.data.message} — Đã xóa ${res.data.redisKeysDeleted} Redis keys`, true))
+      .then((res) => {
+        showToast(`${res.data.message} — Đã xóa ${res.data.redisKeysDeleted} Redis keys`, true);
+        setChartData([]);
+      })
       .catch(() => showToast("Reset thất bại, kiểm tra log server.", false))
       .finally(() => setResetting(false));
   };
@@ -177,25 +234,35 @@ export function AdminDashboardPage() {
     : `${metricsSeconds}s gần nhất`;
   const runtimeMetricHint = hasNewRuntimeMetrics ? metricsWindowLabel : "Theo API hiện tại";
   const throughputHint = hasNewRuntimeMetrics
-    ? `Trung bình items/s trong ${metricsWindowLabel}`
+    ? "Trong 1 giây gần nhất"
     : "items/s theo API hiện tại";
   const failedRuntimeItems = overview.totalFailedItems1m ?? overview.totalFailedItems24h ?? 0;
   const redisStatus = data.cache?.redis.status ?? "down";
   const redisPingMs = data.cache?.redis.pingMs ?? null;
 
-  const totalFlowItems = registrationFlow.successItems + registrationFlow.failedItems;
-  const successPercent = totalFlowItems > 0
-    ? Math.round((registrationFlow.successItems / totalFlowItems) * 100)
+  const totalFlowItems = registrationFlow.successItemsCreate + registrationFlow.failedItemsCreate + registrationFlow.successItemsCancel + registrationFlow.failedItemsCancel;
+  const successCreatePercent = totalFlowItems > 0
+    ? Math.round((registrationFlow.successItemsCreate / totalFlowItems) * 100)
     : 0;
-  const failPercent = totalFlowItems > 0
-    ? Math.round((registrationFlow.failedItems / totalFlowItems) * 100)
+  const successCancelPercent = totalFlowItems > 0
+    ? Math.round((registrationFlow.successItemsCancel / totalFlowItems) * 100)
+    : 0;
+  const failCreatePercent = totalFlowItems > 0
+    ? Math.round((registrationFlow.failedItemsCreate / totalFlowItems) * 100)
+    : 0;
+  const failCancelPercent = totalFlowItems > 0
+    ? Math.round((registrationFlow.failedItemsCancel / totalFlowItems) * 100)
     : 0;
 
   const flowStats = [
     { label: "Tổng batch", value: formatNumber(registrationFlow.totalBatches), percent: 100 },
-    { label: "Đang xử lý", value: formatNumber(registrationFlow.pendingBatches), percent: registrationFlow.totalBatches > 0 ? Math.round((registrationFlow.pendingBatches / registrationFlow.totalBatches) * 100) : 0 },
-    { label: "Items thành công", value: formatNumber(registrationFlow.successItems), percent: successPercent },
-    { label: "Items thất bại", value: formatNumber(registrationFlow.failedItems), percent: failPercent },
+    { label: "Batch Đăng ký", value: formatNumber(registrationFlow.totalBatchesCreate ?? 0), percent: registrationFlow.totalBatches > 0 ? Math.round(((registrationFlow.totalBatchesCreate ?? 0) / registrationFlow.totalBatches) * 100) : 0 },
+    { label: "Batch Hủy", value: formatNumber(registrationFlow.totalBatchesCancel ?? 0), percent: registrationFlow.totalBatches > 0 ? Math.round(((registrationFlow.totalBatchesCancel ?? 0) / registrationFlow.totalBatches) * 100) : 0 },
+    { label: "Batch đang xử lý", value: formatNumber(registrationFlow.pendingBatches), percent: registrationFlow.totalBatches > 0 ? Math.round((registrationFlow.pendingBatches / registrationFlow.totalBatches) * 100) : 0 },
+    { label: "Items ĐK thành công", value: formatNumber(registrationFlow.successItemsCreate ?? 0), percent: successCreatePercent, color: "text-emerald-600 dark:text-emerald-400" },
+    { label: "Items ĐK thất bại", value: formatNumber(registrationFlow.failedItemsCreate ?? 0), percent: failCreatePercent, color: "text-rose-600 dark:text-rose-400" },
+    { label: "Items Hủy thành công", value: formatNumber(registrationFlow.successItemsCancel ?? 0), percent: successCancelPercent, color: "text-emerald-600 dark:text-emerald-400" },
+    { label: "Items Hủy thất bại", value: formatNumber(registrationFlow.failedItemsCancel ?? 0), percent: failCancelPercent, color: "text-rose-600 dark:text-rose-400" },
   ];
 
   const overviewStats = [
@@ -218,8 +285,14 @@ export function AdminDashboardPage() {
       detail: redisPingMs !== null ? `PING ${redisPingMs}ms` : "Không ping được Redis",
       tone: redisStatus === "ready" ? "good" : redisStatus === "connecting" ? "warn" : "danger",
     },
-    { label: "Slot setting", value: "TTL 30 phút", detail: "Cache cấu hình slot", tone: "good" },
-    { label: "Thông tin lớp", value: "Ổn định", detail: "Prewarm trước giờ mở", tone: "good" },
+    {
+      label: "Redis Traffic",
+      value: data.cache?.redis.opsPerSec !== null && data.cache?.redis.opsPerSec !== undefined ? `${formatNumber(data.cache.redis.opsPerSec)} ops/s` : "—",
+      detail: data.cache?.redis.totalCommands ? `${formatNumber(data.cache.redis.totalCommands)} lệnh đã xử lý` : "",
+      tone: "default" as const,
+    },
+    { label: "Slot setting", value: "TTL 30 phút", detail: "Cache cấu hình slot", tone: "good" as const },
+    { label: "Thông tin lớp", value: "Ổn định", detail: "Prewarm trước giờ mở", tone: "good" as const },
   ] as const;
 
   return (
@@ -314,6 +387,186 @@ export function AdminDashboardPage() {
         ))}
       </div>
 
+      {/* ── Performance Stats ── */}
+      {data.performanceStats && data.performanceStats.batchCount > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="size-5 text-primary" />
+              <div>
+                <CardTitle>Thống kê hiệu suất xử lý</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Dữ liệu từ {data.performanceStats.batchCount} batch trong {metricsWindowLabel}
+                </p>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b">
+                    <th className="py-2 pr-4 text-left font-medium text-muted-foreground">Chỉ số</th>
+                    <th className="py-2 px-4 text-right font-medium text-emerald-600">Min</th>
+                    <th className="py-2 px-4 text-right font-medium text-amber-600">Trung bình</th>
+                    <th className="py-2 px-4 text-right font-medium text-rose-600">Max</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    { label: "Thời gian xử lý (Processing)", data: data.performanceStats.processingDuration, isTime: true },
+                    { label: "Thời gian chờ Queue", data: data.performanceStats.queueWait, isTime: true },
+                    { label: "Tổng thời gian phản hồi", data: data.performanceStats.totalResponseTime, isTime: true },
+                    { label: "Số items / batch", data: data.performanceStats.itemsPerBatch, isTime: false },
+                  ].map((row) => (
+                    <tr key={row.label} className="border-b last:border-b-0">
+                      <td className="py-3 pr-4 font-medium">{row.label}</td>
+                      <td className="py-3 px-4 text-right font-mono">
+                        {row.data.min !== null
+                          ? row.isTime ? formatDuration(row.data.min) : row.data.min
+                          : "—"}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono">
+                        {row.data.avg !== null
+                          ? row.isTime ? formatDuration(row.data.avg) : row.data.avg
+                          : "—"}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono">
+                        {row.data.max !== null
+                          ? row.isTime ? formatDuration(row.data.max) : row.data.max
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ── Biểu đồ thời gian realtime (4 tab) ── */}
+      {chartData.length >= 2 && (() => {
+        const chartTabs = [
+          {
+            key: "processing" as const,
+            label: "Xử lý",
+            lines: [
+              { dataKey: "minProcessing", name: "Min", stroke: "#10b981", dash: "5 3" },
+              { dataKey: "avgProcessing", name: "Trung bình", stroke: "#3b82f6", dash: undefined },
+              { dataKey: "maxProcessing", name: "Max", stroke: "#ef4444", dash: "5 3" },
+            ],
+            isTime: true,
+          },
+          {
+            key: "queue" as const,
+            label: "Chờ Queue",
+            lines: [
+              { dataKey: "minQueue", name: "Min", stroke: "#10b981", dash: "5 3" },
+              { dataKey: "avgQueue", name: "Trung bình", stroke: "#f59e0b", dash: undefined },
+              { dataKey: "maxQueue", name: "Max", stroke: "#ef4444", dash: "5 3" },
+            ],
+            isTime: true,
+          },
+          {
+            key: "total" as const,
+            label: "Tổng phản hồi",
+            lines: [
+              { dataKey: "minTotal", name: "Min", stroke: "#10b981", dash: "5 3" },
+              { dataKey: "avgTotal", name: "Trung bình", stroke: "#8b5cf6", dash: undefined },
+              { dataKey: "maxTotal", name: "Max", stroke: "#ef4444", dash: "5 3" },
+            ],
+            isTime: true,
+          },
+          {
+            key: "throughput" as const,
+            label: "Throughput (Items/s)",
+            lines: [
+              { dataKey: "itemsPerSecond", name: "Items/giây", stroke: "#0ea5e9", dash: undefined },
+            ],
+            isTime: false,
+          },
+        ];
+        const activeTab = chartTabs.find((t) => t.key === chartTab) ?? chartTabs[2];
+
+        return (
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2">
+                  <Activity className="size-5 text-primary" />
+                  <div>
+                    <CardTitle>Biểu đồ hiệu suất theo thời gian</CardTitle>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Realtime — {chartData.length} điểm dữ liệu, cập nhật mỗi 3s
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-1 rounded-lg border p-1">
+                  {chartTabs.map((tab) => (
+                    <button
+                      key={tab.key}
+                      onClick={() => setChartTab(tab.key)}
+                      className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                        chartTab === tab.key
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={320}>
+                <LineChart data={chartData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                  <XAxis
+                    dataKey="time"
+                    tick={{ fontSize: 11 }}
+                    interval="preserveStartEnd"
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11 }}
+                    tickFormatter={(v: number) =>
+                      activeTab.isTime
+                        ? v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${v}ms`
+                        : String(v)
+                    }
+                  />
+                  <Tooltip
+                    formatter={(value: number, name: string) => [
+                      activeTab.isTime ? formatDuration(value) : value,
+                      name,
+                    ]}
+                    labelStyle={{ fontWeight: 600 }}
+                    contentStyle={{ borderRadius: 8, fontSize: 13 }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  {activeTab.lines.map((line) => (
+                    <Line
+                      key={line.dataKey}
+                      type="monotone"
+                      dataKey={line.dataKey}
+                      name={line.name}
+                      stroke={line.stroke}
+                      strokeWidth={line.dash ? 1.5 : 2}
+                      strokeDasharray={line.dash}
+                      dot={false}
+                      connectNulls
+                      isAnimationActive={true}
+                      animationDuration={300}
+                    />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        );
+      })()}
+
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.35fr_0.65fr]">
         <Card>
           <CardHeader className="pb-3">
@@ -343,11 +596,11 @@ export function AdminDashboardPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-4">
               {flowStats.map((item) => (
                 <div key={item.label} className="rounded-lg border p-3">
                   <div className="text-xs text-muted-foreground">{item.label}</div>
-                  <div className="mt-1 text-lg">{item.value}</div>
+                  <div className={`mt-1 text-lg font-semibold ${"color" in item ? item.color : ""}`}>{item.value}</div>
                   <Progress value={item.percent} className="mt-3 h-1.5" />
                 </div>
               ))}

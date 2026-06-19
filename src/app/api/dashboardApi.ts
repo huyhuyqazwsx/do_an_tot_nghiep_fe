@@ -25,9 +25,13 @@ export type DashboardOverview = {
 
   registrationFlow: {
     totalBatches: number;
+    totalBatchesCreate: number;
+    totalBatchesCancel: number;
     pendingBatches: number;
-    successItems: number;
-    failedItems: number;
+    successItemsCreate: number;
+    failedItemsCreate: number;
+    successItemsCancel: number;
+    failedItemsCancel: number;
   };
 
   hotSections: Array<{
@@ -53,7 +57,24 @@ export type DashboardOverview = {
     redis: {
       status: "ready" | "connecting" | "down";
       pingMs: number | null;
+      opsPerSec?: number | null;
+      totalCommands?: number | null;
     };
+  };
+
+  performanceStats?: {
+    batchCount: number;
+    processingDuration: { min: number | null; max: number | null; avg: number | null };
+    queueWait: { min: number | null; max: number | null; avg: number | null };
+    totalResponseTime: { min: number | null; max: number | null; avg: number | null };
+    itemsPerBatch: { min: number | null; max: number | null; avg: number | null };
+  };
+
+  realtimeStats?: {
+    batchCount: number;
+    processingDuration: { min: number | null; max: number | null; avg: number | null };
+    queueWait: { min: number | null; max: number | null; avg: number | null };
+    totalResponseTime: { min: number | null; max: number | null; avg: number | null };
   };
 };
 

@@ -34,7 +34,7 @@ export function BatchResultPage() {
         setBatch(res.data);
         
         if (res.data.status === "PENDING") {
-          timeoutId = setTimeout(fetchBatch, 1000); // poll every 1s
+          timeoutId = setTimeout(fetchBatch, 3000); // poll every 3s
         } else {
           refresh(); // refresh global registration store when batch completes
         }
