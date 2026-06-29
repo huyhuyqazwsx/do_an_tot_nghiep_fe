@@ -549,24 +549,45 @@ export function RegisterPage() {
         errs.push(`Lớp ${s.sectionCode} đã được đăng ký`);
     });
 
-    // Check thí nghiệm / thực hành
+    // Check thí nghiệm / thực hành — phải khớp với BE (check 2 chiều)
+    const isLabSection = (x: { sectionType: string | null }) =>
+      x.sectionType === "TN" || x.sectionType === "TH";
+    // Lớp lý thuyết đi kèm: nhận diện theo LOẠI lớp (LT / LT_BT / BT),
+    // không dựa vào requiresLab vì cờ này không nhất quán giữa các môn.
+    const isTheorySection = (x: { sectionType: string | null }) =>
+      x.sectionType === "LT" ||
+      x.sectionType === "LT_BT" ||
+      x.sectionType === "BT";
+
     selectedSections.forEach((s) => {
+      // Chiều 1: lớp LT yêu cầu kèm TN/TH nhưng batch thiếu lớp thực hành
       if (s.requiresLab) {
-        // Cần có ít nhất 1 lớp TN/TH của môn này trong batch hoặc đã đăng ký
         const hasLabInBatch = selectedSections.some(
-          (x) =>
-            x.course.id === s.course.id &&
-            (x.sectionType === "TN" || x.sectionType === "TH"),
+          (x) => x.course.id === s.course.id && isLabSection(x),
         );
         const hasLabRegistered = registeredSections.some(
-          (x) =>
-            x.course.id === s.course.id &&
-            (x.sectionType === "TN" || x.sectionType === "TH"),
+          (x) => x.course.id === s.course.id && isLabSection(x),
         );
 
         if (!hasLabInBatch && !hasLabRegistered) {
           errs.push(
             `Lớp ${s.sectionCode} yêu cầu phải đăng ký kèm lớp thực hành/thí nghiệm của môn ${s.course.code}.`,
+          );
+        }
+      }
+
+      // Chiều 2: lớp TN/TH phải có lớp lý thuyết tương ứng (trong batch hoặc đã đăng ký)
+      if (isLabSection(s)) {
+        const hasTheoryInBatch = selectedSections.some(
+          (x) => x.course.id === s.course.id && isTheorySection(x),
+        );
+        const hasTheoryRegistered = registeredSections.some(
+          (x) => x.course.id === s.course.id && isTheorySection(x),
+        );
+
+        if (!hasTheoryInBatch && !hasTheoryRegistered) {
+          errs.push(
+            `Lớp TN/TH ${s.sectionCode} cần đăng ký kèm lớp lý thuyết của môn ${s.course.code}.`,
           );
         }
       }

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router";
-import { ShieldCheck, ArrowLeft } from "lucide-react";
+import { useNavigate } from "react-router";
+import { ShieldCheck } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -105,11 +105,8 @@ export function AdminLoginPage() {
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? "Đang đăng nhập..." : "Đăng nhập"}
             </Button>
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <Link to="/login" className="inline-flex items-center gap-1 hover:text-foreground transition-colors">
-                <ArrowLeft className="size-3.5" /> Về trang sinh viên
-              </Link>
-              <span>Tài khoản quản trị viên</span>
+            <div className="text-xs text-muted-foreground text-center">
+              Tài khoản quản trị viên
             </div>
           </form>
         </CardContent>

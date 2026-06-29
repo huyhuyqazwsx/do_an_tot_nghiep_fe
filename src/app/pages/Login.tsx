@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router";
-import { GraduationCap, ShieldCheck, Mail, ArrowLeft, KeyRound, Lock } from "lucide-react";
+import { useNavigate } from "react-router";
+import { GraduationCap, Mail, ArrowLeft, KeyRound, Lock } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { authApi } from "../api/authApi";
 import { Button } from "../components/ui/button";
@@ -208,11 +208,8 @@ export function LoginPage() {
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading ? "Đang đăng nhập..." : "Đăng nhập"}
               </Button>
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>Đăng nhập bằng MSSV và mật khẩu đã được cấp</span>
-                <Link to="/admin/login" className="inline-flex items-center gap-1 hover:text-foreground transition-colors">
-                  <ShieldCheck className="size-3.5" /> Cổng quản trị
-                </Link>
+              <div className="text-xs text-muted-foreground text-center">
+                Đăng nhập bằng MSSV và mật khẩu đã được cấp
               </div>
             </form>
           )}
