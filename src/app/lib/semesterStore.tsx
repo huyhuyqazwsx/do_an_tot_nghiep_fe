@@ -12,12 +12,13 @@ type SemesterStore = {
 const Ctx = createContext<SemesterStore | null>(null);
 
 export function SemesterProvider({ children }: { children: ReactNode }) {
-  const { role } = useAuth();
+  const { studentUser, adminUser } = useAuth();
+  const isAuthed = !!(studentUser || adminUser);
   const [settings, setSettings] = useState<SystemSettings | null>(null);
   const [loading, setLoading] = useState(false);
 
   const refresh = useCallback(async () => {
-    if (!role) {
+    if (!isAuthed) {
       setSettings(null);
       setLoading(false);
       return;
@@ -35,7 +36,7 @@ export function SemesterProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [role]);
+  }, [isAuthed]);
 
   useEffect(() => {
     void refresh();

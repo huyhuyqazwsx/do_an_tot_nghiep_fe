@@ -10,7 +10,7 @@ import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 
 export function DashboardPage() {
-  const { user } = useAuth();
+  const { studentUser: user } = useAuth();
   const { settings, semester, loading: semesterLoading } = useCurrentSemester();
   const { activeRegistrations, pendingBatchId } = useRegistration();
   const [session, setSession] = useState<CurrentRegistrationWindow | null>(null);

@@ -28,7 +28,7 @@ const navItems = [
 ];
 
 export function AdminShell({ children }: { children: ReactNode }) {
-  const { user, logout } = useAuth();
+  const { adminUser: user, logoutAdmin: logout } = useAuth();
   const navigate = useNavigate();
 
   return (

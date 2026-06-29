@@ -15,7 +15,7 @@ import { Separator } from "../components/ui/separator";
 import { toast } from "sonner";
 
 export function ProfilePage() {
-  const { user, logout } = useAuth();
+  const { studentUser: user, logoutStudent: logout } = useAuth();
   const navigate = useNavigate();
 
   // Change password state

@@ -1,8 +1,8 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
 import axios from "axios";
 import { authApi, type AuthUser } from "../api/authApi";
+import { STUDENT_TOKEN_KEY, ADMIN_TOKEN_KEY } from "../api/http";
 
-type Role = "student" | "admin";
 type LoginResult =
   | { ok: true }
   | {
@@ -12,11 +12,14 @@ type LoginResult =
     };
 
 type AuthState = {
-  role: Role | null;
-  user: AuthUser | null;
   loading: boolean;
-  login: (id: string, password: string, role: Role) => Promise<LoginResult>;
-  logout: () => void;
+  // Hai phiên độc lập: có thể đăng nhập đồng thời cả sinh viên lẫn admin.
+  studentUser: AuthUser | null;
+  adminUser: AuthUser | null;
+  loginStudent: (id: string, password: string) => Promise<LoginResult>;
+  loginAdmin: (id: string, password: string) => Promise<LoginResult>;
+  logoutStudent: () => void;
+  logoutAdmin: () => void;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -35,67 +38,103 @@ function getErrorMessage(error: unknown): string | undefined {
   return undefined;
 }
 
-function mapAuthRole(userRole: AuthUser["role"]): Role {
-  return userRole === "ADMIN" ? "admin" : "student";
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [role, setRole] = useState<Role | null>(null);
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [studentUser, setStudentUser] = useState<AuthUser | null>(null);
+  const [adminUser, setAdminUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Restore session on mount
+  // Khôi phục cả hai phiên độc lập khi tải lại trang.
   useEffect(() => {
-    const token = localStorage.getItem("accessToken");
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-    authApi
-      .me()
-      .then((res) => {
-        const u = res.data;
-        setUser(u);
-        setRole(mapAuthRole(u.role));
-      })
-      .catch(() => {
-        localStorage.removeItem("accessToken");
-      })
-      .finally(() => setLoading(false));
+    const studentToken = localStorage.getItem(STUDENT_TOKEN_KEY);
+    const adminToken = localStorage.getItem(ADMIN_TOKEN_KEY);
+
+    const restoreStudent = studentToken
+      ? authApi
+          .me(studentToken)
+          .then((res) => {
+            // Token sinh viên mà lại là admin → bỏ, tránh lẫn vai trò.
+            if (res.data.role === "ADMIN") {
+              localStorage.removeItem(STUDENT_TOKEN_KEY);
+            } else {
+              setStudentUser(res.data);
+            }
+          })
+          .catch(() => localStorage.removeItem(STUDENT_TOKEN_KEY))
+      : Promise.resolve();
+
+    const restoreAdmin = adminToken
+      ? authApi
+          .me(adminToken)
+          .then((res) => {
+            if (res.data.role === "ADMIN") {
+              setAdminUser(res.data);
+            } else {
+              localStorage.removeItem(ADMIN_TOKEN_KEY);
+            }
+          })
+          .catch(() => localStorage.removeItem(ADMIN_TOKEN_KEY))
+      : Promise.resolve();
+
+    Promise.all([restoreStudent, restoreAdmin]).finally(() => setLoading(false));
   }, []);
 
-  const login = useCallback(async (id: string, password: string, r: Role): Promise<LoginResult> => {
-    try {
-      const res = await authApi.login(id, password);
-      const { accessToken, user: u } = res.data;
-      const authenticatedRole = mapAuthRole(u.role);
-
-      if (authenticatedRole !== r) {
-        localStorage.removeItem("accessToken");
-        setUser(null);
-        setRole(null);
-        authApi.logout().catch(() => {});
-        return { ok: false, reason: "role-mismatch" };
+  const loginStudent = useCallback(
+    async (id: string, password: string): Promise<LoginResult> => {
+      try {
+        const res = await authApi.login(id, password);
+        const { accessToken, user } = res.data;
+        if (user.role === "ADMIN") {
+          // Tài khoản admin không được đăng nhập ở cổng sinh viên.
+          return { ok: false, reason: "role-mismatch" };
+        }
+        localStorage.setItem(STUDENT_TOKEN_KEY, accessToken);
+        setStudentUser(user);
+        return { ok: true };
+      } catch (error) {
+        return {
+          ok: false,
+          reason: "invalid-credentials",
+          message: getErrorMessage(error),
+        };
       }
+    },
+    [],
+  );
 
-      localStorage.setItem("accessToken", accessToken);
-      setUser(u);
-      setRole(authenticatedRole);
-      return { ok: true };
-    } catch (error) {
-      return {
-        ok: false,
-        reason: "invalid-credentials",
-        message: getErrorMessage(error),
-      };
-    }
+  const loginAdmin = useCallback(
+    async (id: string, password: string): Promise<LoginResult> => {
+      try {
+        const res = await authApi.login(id, password);
+        const { accessToken, user } = res.data;
+        if (user.role !== "ADMIN") {
+          return { ok: false, reason: "role-mismatch" };
+        }
+        localStorage.setItem(ADMIN_TOKEN_KEY, accessToken);
+        setAdminUser(user);
+        return { ok: true };
+      } catch (error) {
+        return {
+          ok: false,
+          reason: "invalid-credentials",
+          message: getErrorMessage(error),
+        };
+      }
+    },
+    [],
+  );
+
+  const logoutStudent = useCallback(() => {
+    const token = localStorage.getItem(STUDENT_TOKEN_KEY);
+    authApi.logout(token ?? undefined).catch(() => {});
+    localStorage.removeItem(STUDENT_TOKEN_KEY);
+    setStudentUser(null);
   }, []);
 
-  const logout = useCallback(() => {
-    authApi.logout().catch(() => {});
-    localStorage.removeItem("accessToken");
-    setRole(null);
-    setUser(null);
+  const logoutAdmin = useCallback(() => {
+    const token = localStorage.getItem(ADMIN_TOKEN_KEY);
+    authApi.logout(token ?? undefined).catch(() => {});
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    setAdminUser(null);
   }, []);
 
   if (loading) {
@@ -107,7 +146,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ role, user, loading, login, logout }}>
+    <AuthContext.Provider
+      value={{
+        loading,
+        studentUser,
+        adminUser,
+        loginStudent,
+        loginAdmin,
+        logoutStudent,
+        logoutAdmin,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

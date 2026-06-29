@@ -15,13 +15,19 @@ export type LoginResponse = {
   user: AuthUser;
 };
 
+// Gắn token tường minh để thao tác đúng phiên (khôi phục/đăng xuất từng phiên),
+// không phụ thuộc khu vực đường dẫn hiện tại.
+const authHeader = (token?: string) =>
+  token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
+
 export const authApi = {
   login: (studentCode: string, password: string) =>
     http.post<LoginResponse>("/api/auth/login", { studentCode, password }),
 
-  me: () => http.get<AuthUser>("/api/auth/me"),
+  me: (token?: string) => http.get<AuthUser>("/api/auth/me", authHeader(token)),
 
-  logout: () => http.post("/api/auth/logout"),
+  logout: (token?: string) =>
+    http.post("/api/auth/logout", undefined, authHeader(token)),
 
   sendOtp: (email: string) =>
     http.post<{ message: string }>("/api/auth/forgot-password/send-otp", { email }),

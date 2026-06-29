@@ -24,35 +24,33 @@ import { ProfilePage } from "./pages/Profile";
 import { GradesPage } from "./pages/Grades";
 
 function StudentRoute({ children }: { children: React.ReactNode }) {
-  const { role } = useAuth();
-  if (role !== "student") return <Navigate to="/login" replace />;
+  const { studentUser } = useAuth();
+  if (!studentUser) return <Navigate to="/login" replace />;
   return <UserShell>{children}</UserShell>;
 }
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
-  const { role } = useAuth();
-  if (role !== "admin") return <Navigate to="/admin/login" replace />;
+  const { adminUser } = useAuth();
+  if (!adminUser) return <Navigate to="/admin/login" replace />;
   return <AdminShell>{children}</AdminShell>;
 }
 
 function StudentLoginGuard({ children }: { children: React.ReactNode }) {
-  const { role } = useAuth();
-  if (role === "student") return <Navigate to="/dashboard" replace />;
-  if (role === "admin") return <Navigate to="/admin" replace />;
+  const { studentUser } = useAuth();
+  if (studentUser) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
 
 function AdminLoginGuard({ children }: { children: React.ReactNode }) {
-  const { role } = useAuth();
-  if (role === "admin") return <Navigate to="/admin" replace />;
-  if (role === "student") return <Navigate to="/dashboard" replace />;
+  const { adminUser } = useAuth();
+  if (adminUser) return <Navigate to="/admin" replace />;
   return <>{children}</>;
 }
 
 function RootRedirect() {
-  const { role } = useAuth();
-  if (role === "admin") return <Navigate to="/admin" replace />;
-  if (role === "student") return <Navigate to="/dashboard" replace />;
+  const { studentUser, adminUser } = useAuth();
+  if (studentUser) return <Navigate to="/dashboard" replace />;
+  if (adminUser) return <Navigate to="/admin" replace />;
   return <Navigate to="/login" replace />;
 }
 

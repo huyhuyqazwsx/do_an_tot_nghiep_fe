@@ -30,7 +30,7 @@ function getRememberedLogin() {
 type View = "login" | "forgot-email" | "forgot-otp" | "forgot-reset";
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { loginStudent } = useAuth();
   const navigate = useNavigate();
   const remembered = getRememberedLogin();
 
@@ -54,7 +54,7 @@ export function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const result = await login(id, pwd, "student");
+    const result = await loginStudent(id, pwd);
     if (result.ok) {
       if (rememberLogin) {
         localStorage.setItem(

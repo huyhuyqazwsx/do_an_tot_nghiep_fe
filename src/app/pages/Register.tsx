@@ -247,7 +247,7 @@ const registrationStatusMeta: Record<
 
 export function RegisterPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { studentUser: user } = useAuth();
   const {
     registered,
     loading,

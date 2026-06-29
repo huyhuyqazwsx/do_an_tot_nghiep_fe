@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, ReactNode 
 import { registrationsApi, type RegistrationItem } from "../api/registrationsApi";
 import { toast } from "sonner";
 import { useCurrentSemester } from "./semesterStore";
+import { STUDENT_TOKEN_KEY } from "../api/http";
 
 const BATCH_POLL_INTERVAL_MS = 3000;
 
@@ -57,7 +58,7 @@ export function RegistrationProvider({ children }: { children: ReactNode }) {
 
   // Fetch on mount (only if logged in — token exists) and whenever current semester changes.
   useEffect(() => {
-    const token = localStorage.getItem("accessToken");
+    const token = localStorage.getItem(STUDENT_TOKEN_KEY);
     if (token && semester) {
       fetchRegistrations();
     }

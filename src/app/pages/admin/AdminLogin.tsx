@@ -27,7 +27,7 @@ function getRememberedAdminLogin() {
 }
 
 export function AdminLoginPage() {
-  const { login } = useAuth();
+  const { loginAdmin } = useAuth();
   const navigate = useNavigate();
   const remembered = getRememberedAdminLogin();
   const [id, setId] = useState(remembered?.username ?? "");
@@ -38,7 +38,7 @@ export function AdminLoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const result = await login(id, pwd, "admin");
+    const result = await loginAdmin(id, pwd);
     if (result.ok) {
       if (rememberLogin) {
         localStorage.setItem(
