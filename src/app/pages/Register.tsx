@@ -53,6 +53,7 @@ import { Checkbox } from "../components/ui/checkbox";
 import { WeekTimeline, type TimelineSection } from "../components/WeekTimeline";
 import type { PaginationMeta } from "../components/PaginationControls";
 import { toast } from "sonner";
+import { weekRangesOverlap } from "../lib/scheduleConflict";
 
 // ─── Helpers to adapt API data for WeekTimeline ──────────────────────────────
 
@@ -221,6 +222,7 @@ function isOverlap(a: ClassSectionItem, b: ClassSectionItem) {
     aSchedule.timeOfDay !== bSchedule.timeOfDay
   )
     return false;
+  if (!weekRangesOverlap(a.weekRange, b.weekRange)) return false;
   return !(
     aSchedule.endSlot < bSchedule.startSlot ||
     bSchedule.endSlot < aSchedule.startSlot

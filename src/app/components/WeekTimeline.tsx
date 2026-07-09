@@ -1,4 +1,5 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
+import { weekRangesOverlap } from "../lib/scheduleConflict";
 
 // ─── Self-contained types (no mockData dependency) ─────────────────────────
 
@@ -24,6 +25,7 @@ export type TimelineSection = {
 function isOverlap(a: TimelineSection, b: TimelineSection) {
   if (a.maLop === b.maLop) return false;
   if (a.thu !== b.thu || a.kip !== b.kip) return false;
+  if (!weekRangesOverlap(a.weekRange, b.weekRange)) return false;
   return !(a.tietKt < b.tietBd || b.tietKt < a.tietBd);
 }
 
