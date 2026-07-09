@@ -62,24 +62,30 @@ export function AdminShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <Separator />
-        <div className="p-3 flex items-center gap-3">
+        <div
+          className="p-3 flex items-center gap-3 rounded-md cursor-pointer hover:bg-muted transition-colors m-2"
+          onClick={() => navigate("/admin/profile")}
+          title="Xem hồ sơ cá nhân"
+        >
           <Avatar>
             <AvatarFallback>{user?.name?.split(" ").slice(-1)[0]?.[0] ?? "A"}</AvatarFallback>
           </Avatar>
-          <div className="flex-1 min-w-0">
-            <div className="truncate flex items-center gap-1.5">
+          <div className="flex-1 min-w-0 text-left">
+            <div className="truncate flex items-center gap-1.5 font-medium">
               {user?.name}
-              <Badge variant="secondary" className="px-1.5 py-0">Admin</Badge>
+              <Badge variant="secondary" className="px-1.5 py-0 font-normal">Admin</Badge>
             </div>
             <div className="text-xs text-muted-foreground truncate">{user?.role}</div>
           </div>
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               logout();
               navigate("/admin/login");
             }}
+            title="Đăng xuất"
           >
             <LogOut className="size-4" />
           </Button>

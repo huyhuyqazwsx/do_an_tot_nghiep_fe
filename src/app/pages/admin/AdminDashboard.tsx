@@ -14,6 +14,15 @@ import {
   AlertDialogTitle,
 } from "../../components/ui/alert-dialog";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "../../components/ui/dialog";
+import {
   Activity,
   AlertTriangle,
   BarChart3,
@@ -21,6 +30,7 @@ import {
   CheckCircle2,
   Clock3,
   Database,
+  Download,
   Flame,
   Layers,
   Loader2,
@@ -43,6 +53,12 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+type ActionToast = {
+  title: string;
+  text: string;
+  success: boolean;
+};
+
 type TimeSeriesPoint = {
   time: string;
   timestamp: number;
@@ -60,6 +76,7 @@ type TimeSeriesPoint = {
 };
 
 const MAX_CHART_POINTS = 40; // ~2 phút ở 3s interval
+const EXPORT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -73,6 +90,25 @@ function formatDuration(ms: number | null): string {
   if (ms === null) return "—";
   if (ms < 1000) return `${ms}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function toDateLocalValue(date: Date): string {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 10);
+}
+
+function getFilenameFromContentDisposition(header: string): string | null {
+  const utf8Match = header.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match) return decodeURIComponent(utf8Match[1]);
+
+  const filenameMatch = header.match(/filename="?([^";]+)"?/i);
+  return filenameMatch?.[1] ?? null;
+}
+
+function fallbackExportFilename(semester: string, fromDate: Date, toDate: Date): string {
+  const safeSemester = semester.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const format = (date: Date) => date.toISOString().replace(/[:.]/g, "-");
+  return `dashboard-metrics-${safeSemester}-${format(fromDate)}-${format(toDate)}.csv`;
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -123,10 +159,14 @@ export function AdminDashboardPage() {
   const [semester, setSemester] = useState<string>("");
   const [resetting, setResetting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [resetToast, setResetToast] = useState<{ text: string; success: boolean } | null>(null);
-  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [toast, setToast] = useState<ActionToast | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [chartData, setChartData] = useState<TimeSeriesPoint[]>([]);
   const [chartTab, setChartTab] = useState<"processing" | "queue" | "total" | "throughput">("total");
+  const [exportFrom, setExportFrom] = useState(() => toDateLocalValue(new Date(Date.now() - EXPORT_WINDOW_MS)));
+  const [exportTo, setExportTo] = useState(() => toDateLocalValue(new Date()));
+  const [exporting, setExporting] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
 
   const appendChartPoint = useCallback((d: DashboardOverview) => {
     const rt = d.realtimeStats;
@@ -154,10 +194,10 @@ export function AdminDashboardPage() {
     });
   }, []);
 
-  const showToast = (text: string, success: boolean) => {
-    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-    setResetToast({ text, success });
-    resetTimerRef.current = setTimeout(() => setResetToast(null), 5000);
+  const showToast = (title: string, text: string, success: boolean) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ title, text, success });
+    toastTimerRef.current = setTimeout(() => setToast(null), 5000);
   };
 
   // Load semester from settings, then load dashboard
@@ -202,11 +242,62 @@ export function AdminDashboardPage() {
     setResetting(true);
     dashboardApi.resetTestData()
       .then((res) => {
-        showToast(`${res.data.message} — Đã xóa ${res.data.redisKeysDeleted} Redis keys`, true);
+        showToast(
+          "Reset thành công",
+          `${res.data.message} — Đã xóa ${res.data.redisKeysDeleted} Redis keys`,
+          true,
+        );
         setChartData([]);
       })
-      .catch(() => showToast("Reset thất bại, kiểm tra log server.", false))
+      .catch(() => showToast("Reset thất bại", "Kiểm tra log server để biết chi tiết.", false))
       .finally(() => setResetting(false));
+  };
+
+  const doExportMetrics = () => {
+    if (!semester || !exportFrom || !exportTo) {
+      showToast("Export thất bại", "Vui lòng chọn đủ học kỳ và khoảng thời gian.", false);
+      return;
+    }
+
+    const fromDate = new Date(`${exportFrom}T00:00:00`);
+    const toDate = new Date(`${exportTo}T23:59:59`);
+
+    if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+      showToast("Export thất bại", "Khoảng thời gian export không hợp lệ.", false);
+      return;
+    }
+
+    if (fromDate.getTime() > toDate.getTime()) {
+      showToast("Export thất bại", "Thời điểm bắt đầu phải trước thời điểm kết thúc.", false);
+      return;
+    }
+
+    setExporting(true);
+    dashboardApi.exportMetrics({
+      semester,
+      from: fromDate.toISOString(),
+      to: toDate.toISOString(),
+    })
+      .then((res) => {
+        const header = String(res.headers["content-disposition"] ?? "");
+        const filename = getFilenameFromContentDisposition(header)
+          ?? fallbackExportFilename(semester, fromDate, toDate);
+        const blob = res.data instanceof Blob
+          ? res.data
+          : new Blob([res.data], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        setExportModalOpen(false);
+        showToast("Export thành công", "File thống kê đã được tải xuống.", true);
+      })
+      .catch(() => showToast("Export thất bại", "Không thể tải file thống kê từ server.", false))
+      .finally(() => setExporting(false));
   };
 
   if (loading) {
@@ -315,6 +406,66 @@ export function AdminDashboardPage() {
               Queue: {formatDuration(overview.avgQueueWaitMs)}
             </Badge>
           )}
+          <Dialog open={exportModalOpen} onOpenChange={setExportModalOpen}>
+            <DialogTrigger asChild>
+              <button className="inline-flex h-9 items-center gap-1.5 rounded-md border border-sky-300 bg-sky-50 px-3 text-sm font-medium text-sky-700 shadow-sm hover:bg-sky-100">
+                <Download className="size-4" />
+                Export CSV
+              </button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+                <DialogTitle>Export dữ liệu thống kê</DialogTitle>
+                <DialogDescription>
+                  Chọn khoảng thời gian để tải về dữ liệu CSV. Hệ thống sẽ tự động xuất dữ liệu từ 00:00 của ngày bắt đầu đến 23:59 của ngày kết thúc.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-4 items-center gap-4">
+                  <label htmlFor="exportFrom" className="text-right text-sm font-medium">
+                    Từ ngày
+                  </label>
+                  <input
+                    id="exportFrom"
+                    type="date"
+                    value={exportFrom}
+                    onChange={(event) => setExportFrom(event.target.value)}
+                    className="col-span-3 h-9 rounded-md border bg-background px-3 text-sm outline-none focus:border-primary"
+                  />
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                  <label htmlFor="exportTo" className="text-right text-sm font-medium">
+                    Đến ngày
+                  </label>
+                  <input
+                    id="exportTo"
+                    type="date"
+                    value={exportTo}
+                    onChange={(event) => setExportTo(event.target.value)}
+                    className="col-span-3 h-9 rounded-md border bg-background px-3 text-sm outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <button
+                  type="button"
+                  onClick={() => setExportModalOpen(false)}
+                  className="inline-flex h-9 items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={doExportMetrics}
+                  disabled={exporting}
+                  className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {exporting ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+                  {exporting ? "Đang xuất..." : "Xuất File"}
+                </button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
           <button
             onClick={() => setConfirmOpen(true)}
             disabled={resetting}
@@ -351,28 +502,28 @@ export function AdminDashboardPage() {
           </AlertDialog>
         </div>
       </div>
-      {resetToast && (
+      {toast && (
         <div
           style={{ animation: "slideDownFade 0.3s ease" }}
           className={`fixed top-6 right-6 z-50 flex w-80 items-start gap-3 rounded-xl border shadow-2xl p-4 ${
-            resetToast.success
+            toast.success
               ? "border-emerald-200 bg-emerald-50 text-emerald-900"
               : "border-rose-200 bg-rose-50 text-rose-900"
           }`}
         >
           <div className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${
-            resetToast.success ? "bg-emerald-100" : "bg-rose-100"
+            toast.success ? "bg-emerald-100" : "bg-rose-100"
           }`}>
-            {resetToast.success
+            {toast.success
               ? <CheckCircle2 className="size-5 text-emerald-600" />
               : <XCircle className="size-5 text-rose-600" />}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="font-semibold text-sm">{resetToast.success ? "Reset thành công" : "Reset thất bại"}</div>
-            <div className="mt-0.5 text-xs leading-relaxed opacity-80">{resetToast.text}</div>
+            <div className="font-semibold text-sm">{toast.title}</div>
+            <div className="mt-0.5 text-xs leading-relaxed opacity-80">{toast.text}</div>
           </div>
           <button
-            onClick={() => setResetToast(null)}
+            onClick={() => setToast(null)}
             className="ml-1 shrink-0 rounded p-0.5 opacity-60 hover:opacity-100"
           >
             <X className="size-4" />

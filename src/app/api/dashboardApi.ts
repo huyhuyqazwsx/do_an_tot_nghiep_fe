@@ -78,6 +78,12 @@ export type DashboardOverview = {
   };
 };
 
+export type DashboardMetricsExportParams = {
+  semester: string;
+  from: string;
+  to: string;
+};
+
 export const dashboardApi = {
   getOverview: (semester: string) =>
     http.get<DashboardOverview>("/api/admin/dashboard/overview", {
@@ -85,4 +91,9 @@ export const dashboardApi = {
     }),
   resetTestData: () =>
     http.post<{ message: string; redisKeysDeleted: number }>("/api/admin/dashboard/reset"),
+  exportMetrics: ({ semester, from, to }: DashboardMetricsExportParams) =>
+    http.get<Blob>("/api/admin/dashboard/metrics/export", {
+      params: { semester, from, to },
+      responseType: "blob",
+    }),
 };

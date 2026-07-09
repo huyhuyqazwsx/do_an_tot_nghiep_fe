@@ -20,6 +20,7 @@ import { AdminStudentsPage } from "./pages/admin/AdminStudents";
 import { AdminGradesPage } from "./pages/admin/AdminGrades";
 import { AdminSettingsPage } from "./pages/admin/AdminSettings";
 import { AdminRegistrationSlotsPage } from "./pages/admin/AdminRegistrationSlots";
+import { AdminProfilePage } from "./pages/admin/AdminProfile";
 import { ProfilePage } from "./pages/Profile";
 import { GradesPage } from "./pages/Grades";
 
@@ -82,6 +83,7 @@ export default function App() {
               <Route path="/admin/students" element={<AdminRoute><AdminStudentsPage /></AdminRoute>} />
               <Route path="/admin/grades" element={<AdminRoute><AdminGradesPage /></AdminRoute>} />
               <Route path="/admin/settings" element={<AdminRoute><AdminSettingsPage /></AdminRoute>} />
+              <Route path="/admin/profile" element={<AdminRoute><AdminProfilePage /></AdminRoute>} />
 
               <Route path="*" element={<RootRedirect />} />
             </Routes>

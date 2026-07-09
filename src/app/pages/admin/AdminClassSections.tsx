@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { Card, CardContent } from "../../components/ui/card";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -321,6 +322,7 @@ export function AdminClassSectionsPage() {
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ClassSectionItem | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<ClassSectionItem | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const debouncedSectionCode = useDebounce(sectionCodeFilter, 350);
@@ -383,14 +385,20 @@ export function AdminClassSectionsPage() {
     setDialogOpen(true);
   };
 
-  const handleDelete = async (item: ClassSectionItem) => {
-    if (!window.confirm(`Xóa lớp ${item.sectionCode}?`)) return;
+  const handleDeleteClick = (item: ClassSectionItem) => {
+    setConfirmDelete(item);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete) return;
     try {
-      await classSectionsApi.remove(item.id);
+      await classSectionsApi.remove(confirmDelete.id);
       toast.success("Đã xóa lớp học phần");
       fetch();
     } catch (err: any) {
       toast.error(err?.response?.data?.message ?? "Xóa lớp học phần thất bại");
+    } finally {
+      setConfirmDelete(null);
     }
   };
 
@@ -532,7 +540,7 @@ export function AdminClassSectionsPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         <Button variant="ghost" size="icon" onClick={() => openEdit(s)}><Pencil className="size-4" /></Button>
-                        <Button variant="ghost" size="icon" onClick={() => handleDelete(s)}><Trash2 className="size-4" /></Button>
+                        <Button variant="ghost" size="icon" onClick={() => handleDeleteClick(s)}><Trash2 className="size-4" /></Button>
                       </TableCell>
                     </TableRow>
                   );
@@ -576,6 +584,14 @@ export function AdminClassSectionsPage() {
         defaultSemester={semester}
         onOpenChange={setDialogOpen}
         onSaved={fetch}
+      />
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onOpenChange={(open) => !open && setConfirmDelete(null)}
+        title="Xác nhận xóa"
+        description={`Bạn có chắc chắn muốn xóa lớp ${confirmDelete?.sectionCode}?`}
+        onConfirm={handleConfirmDelete}
       />
     </div>
   );

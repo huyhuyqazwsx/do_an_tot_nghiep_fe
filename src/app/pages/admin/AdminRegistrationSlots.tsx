@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { CalendarClock, Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "../../components/ui/badge";
@@ -145,6 +146,7 @@ export function AdminRegistrationSlotsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<RegistrationSlotItem | null>(null);
 
   const loadSlots = async (targetSemester = semester) => {
     setLoading(true);
@@ -279,19 +281,25 @@ export function AdminRegistrationSlotsPage() {
     }
   };
 
-  const handleRemove = async (slot: RegistrationSlotItem) => {
-    if (!window.confirm(`Xóa khung đăng ký ${slot.name ?? slot.studentCodeFrom + " - " + slot.studentCodeTo}?`)) return;
+  const handleDeleteClick = (slot: RegistrationSlotItem) => {
+    setConfirmDelete(slot);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete) return;
 
     try {
-      await registrationSlotsApi.remove(slot.id);
-      setSlots((prev) => prev.filter((item) => item.id !== slot.id));
-      if (editing?.id === slot.id) {
+      await registrationSlotsApi.remove(confirmDelete.id);
+      setSlots((prev) => prev.filter((item) => item.id !== confirmDelete.id));
+      if (editing?.id === confirmDelete.id) {
         setEditing(null);
         setDialogOpen(false);
       }
       toast.success("Đã xóa khung đăng ký");
     } catch (err: any) {
       toast.error(err?.response?.data?.message ?? "Không thể xóa khung đăng ký");
+    } finally {
+      setConfirmDelete(null);
     }
   };
 
@@ -492,7 +500,7 @@ export function AdminRegistrationSlotsPage() {
                         <Button variant="ghost" size="sm" onClick={() => beginEdit(slot)}>
                           <Pencil className="size-4" /> Sửa
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleRemove(slot)}>
+                        <Button variant="ghost" size="sm" onClick={() => handleDeleteClick(slot)}>
                           <Trash2 className="size-4" /> Xóa
                         </Button>
                       </TableCell>
@@ -504,6 +512,14 @@ export function AdminRegistrationSlotsPage() {
           )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onOpenChange={(open) => !open && setConfirmDelete(null)}
+        title="Xác nhận xóa"
+        description={`Bạn có chắc chắn muốn xóa khung đăng ký ${confirmDelete?.name ?? confirmDelete?.studentCodeFrom + " - " + confirmDelete?.studentCodeTo}?`}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

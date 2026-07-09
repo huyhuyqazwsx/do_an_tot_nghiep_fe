@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { Card, CardContent } from "../../components/ui/card";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -171,6 +172,7 @@ export function AdminStudentsPage() {
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<UserItem | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<UserItem | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const debouncedQ = useDebounce(q, 350);
@@ -209,14 +211,20 @@ export function AdminStudentsPage() {
     setDialogOpen(true);
   };
 
-  const handleDelete = async (user: UserItem) => {
-    if (!window.confirm(`Xóa sinh viên ${user.studentCode}?`)) return;
+  const handleDeleteClick = (user: UserItem) => {
+    setConfirmDelete(user);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete) return;
     try {
-      await usersApi.remove(user.studentCode);
+      await usersApi.remove(confirmDelete.studentCode);
       toast.success("Đã xóa sinh viên");
       fetch();
     } catch (err: any) {
       toast.error(err?.response?.data?.message ?? "Xóa sinh viên thất bại");
+    } finally {
+      setConfirmDelete(null);
     }
   };
 
@@ -318,7 +326,7 @@ export function AdminStudentsPage() {
                     <TableCell className="text-right">
                       <Button variant="ghost" size="icon"><Eye className="size-4" /></Button>
                       <Button variant="ghost" size="icon" onClick={() => openEdit(u)}><Pencil className="size-4" /></Button>
-                      <Button variant="ghost" size="icon" onClick={() => handleDelete(u)}>×</Button>
+                      <Button variant="ghost" size="icon" onClick={() => handleDeleteClick(u)}>×</Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -342,6 +350,14 @@ export function AdminStudentsPage() {
         </div>
       )}
       <StudentDialog open={dialogOpen} user={editing} onOpenChange={setDialogOpen} onSaved={fetch} />
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onOpenChange={(open) => !open && setConfirmDelete(null)}
+        title="Xác nhận xóa"
+        description={`Bạn có chắc chắn muốn xóa sinh viên ${confirmDelete?.studentCode}?`}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }
